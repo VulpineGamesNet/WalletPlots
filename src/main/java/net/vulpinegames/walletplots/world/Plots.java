@@ -8,7 +8,11 @@ import java.util.regex.Pattern;
 
 /**
  * Plot keys are a compat contract with the rows the KubeJS scripts wrote:
- * {@code <level.dimension().toString()>_<chunkX>_<chunkZ>}.
+ * {@code <raw dimension id>_<chunkX>_<chunkZ>}, e.g. {@code minecraft:overworld_-3_-2}.
+ * Both the ATM10 and the DeceasedCraft scripts stored the raw ID, so every
+ * version must too. {@code ResourceKey.toString()} gives
+ * {@code ResourceKey[minecraft:dimension / minecraft:overworld]}, which matches
+ * no stored row.
  */
 public final class Plots {
 	private Plots() {}
@@ -16,7 +20,7 @@ public final class Plots {
 	private static final Pattern DIM_ID = Pattern.compile("([a-z0-9_.-]+:[a-z0-9_./-]+)\\s*\\]?$");
 
 	public static String dimString(Level level) {
-		return level.dimension().toString();
+		return level.dimension().location().toString();
 	}
 
 	/** "ResourceKey[minecraft:dimension / minecraft:overworld]" -> "minecraft:overworld". */
