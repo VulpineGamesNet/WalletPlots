@@ -23,7 +23,8 @@ platform {
 			fabricLikeVersionRange = prop("deps.minecraft")
 		}
 		required("wallet") {
-			fabricLikeVersionRange = ">=0.0.0"
+			curseforge = "wallet-economy" // CurseForge project "Wallet Economy"
+			fabricLikeVersionRange = ">=0.1.0"
 		}
 		required("fabric-api") {
 			slug("fabric-api")
@@ -93,7 +94,7 @@ dependencies {
 // file deps under mod* configurations as mods and remaps them into the dev
 // namespace - but wants concrete files, not a lazy fileTree.
 dependencies {
-	val walletLibs = file("${rootDir}/../Wallet/versions/${sc.current.project}/build/libs")
+	val walletLibs = file("${providers.environmentVariable("WALLET_PROJECT_DIR").orElse("${rootDir}/../Wallet").get()}/versions/${sc.current.project}/build/libs")
 	val walletJar = walletLibs.listFiles { f ->
 		f.name.startsWith("wallet-") && f.name.endsWith(".jar")
 			&& !f.name.contains("sources") && !f.name.contains("javadoc")

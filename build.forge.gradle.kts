@@ -20,7 +20,8 @@ platform {
 			forgeLikeVersionRange = prop("deps.minecraft")
 		}
 		required("wallet") {
-			forgeLikeVersionRange.set("[0.0,)")
+			curseforge = "wallet-economy" // CurseForge project "Wallet Economy"
+			forgeLikeVersionRange.set("[0.1.0,)")
 		}
 		required("forge") {
 			forgeLikeVersionRange.set("[1,)")
@@ -84,7 +85,7 @@ tasks.named("createMinecraftArtifacts") {
 
 // Compile against the sibling Wallet build for this exact target.
 dependencies {
-	compileOnly(fileTree("${rootDir}/../Wallet/versions/${sc.current.project}/build/libs") {
+	compileOnly(fileTree("${providers.environmentVariable("WALLET_PROJECT_DIR").orElse("${rootDir}/../Wallet").get()}/versions/${sc.current.project}/build/libs") {
 		include("wallet-*+*.jar")
 		exclude("*sources*", "*javadoc*")
 	})
