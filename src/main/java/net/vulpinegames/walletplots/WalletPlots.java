@@ -5,6 +5,7 @@ import net.vulpinegames.wallet.api.WalletApi;
 import net.vulpinegames.walletplots.claim.ClaimProvider;
 import net.vulpinegames.walletplots.claim.FtbClaims;
 import net.vulpinegames.walletplots.claim.OpacClaims;
+import net.vulpinegames.walletplots.config.PlotsConfig;
 import net.vulpinegames.walletplots.db.PlotDao;
 import net.vulpinegames.walletplots.db.PlotsSchema;
 import net.vulpinegames.walletplots.select.Selections;
@@ -12,7 +13,10 @@ import net.vulpinegames.walletplots.world.PlotIndex;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Plots addon for the Wallet mod. Storage rides Wallet's pool through
@@ -29,9 +33,27 @@ public class WalletPlots {
 	private static volatile ClaimProvider claims = new ClaimProvider.Noop();
 	private static volatile boolean ready = false;
 	private static volatile PlotIndex index = PlotIndex.EMPTY;
+	private static volatile PlotsConfig config = PlotsConfig.DEFAULT;
+	private static Path configDir;
 
-	public static void onInitialize() {
+	/** Each loader passes its config folder. */
+	public static void onInitialize(Path loaderConfigDir) {
+		configDir = loaderConfigDir;
 		LOGGER.info("[WalletPlots] Initializing");
+	}
+
+	public static PlotsConfig config() {
+		return config;
+	}
+
+	public static PlotsConfig reloadConfig() {
+		config = configDir != null ? PlotsConfig.load(configDir) : PlotsConfig.DEFAULT;
+		return config;
+	}
+
+	/** True once the database is migrated and the index loaded. */
+	public static boolean isReady() {
+		return ready;
 	}
 
 	public static PlotDao plots() {
@@ -54,7 +76,9 @@ public class WalletPlots {
 	public static boolean reloadIndex() {
 		List<PlotDao.Plot> plots = PLOTS.loadAllPlots();
 		if (plots == null) return false;
-		index = new PlotIndex(plots);
+		Map<String, Set<String>> trust = PLOTS.loadTrust();
+		if (trust == null) return false;
+		index = new PlotIndex(plots, trust);
 		return true;
 	}
 
@@ -76,8 +100,9 @@ public class WalletPlots {
 	}
 
 	public static void onServerStarted(MinecraftServer server) {
+		reloadConfig();
 		if (!ensureReady()) {
-			LOGGER.info("[WalletPlots] Wallet economy not ready yet - plots will bootstrap on first use");
+			LOGGER.info("[WalletPlots] Wallet economy not ready yet - plots will bootstrap as soon as it is");
 		}
 	}
 

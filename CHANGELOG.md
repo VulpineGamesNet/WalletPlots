@@ -17,7 +17,17 @@ Plots of any size, drawn in game.
 - Plots never overlap; `add` and `resize` refuse a box that would.
 - Plot lookups run from an in-memory index, never the database per action.
 - Claim-mod claims are only handed out for converted chunk plots; new plots
-  are protected by WalletPlots itself (next change).
+  are protected by WalletPlots itself.
+- Plot protection: only the owner, trusted players and ops with bypass may
+  build, use blocks, use buckets, hurt or use entities or trample farmland in a
+  plot. Everyone else may click waxed signs (shops), fight hostile mobs and use
+  elevators. `config/walletplots.json` (`allowedBlocks`, `allowedEntities`)
+  opens up more. Machine players only act inside the plot they stand in.
+- `/wallet plot trust|untrust <player>` and `/wallet plot trusted`; the list
+  is cleared when the plot changes owner.
+- `/wallet admin plot bypass [on|off]` - ops no longer build in plots by
+  default. `/wallet admin plot reload` re-reads the config and plots.
+- Plots load as soon as Wallet's database is up, not on the first plot command.
 
 ## 0.1.0
 

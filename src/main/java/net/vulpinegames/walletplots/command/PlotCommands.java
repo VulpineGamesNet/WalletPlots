@@ -136,7 +136,12 @@ public final class PlotCommands {
 			.then(Commands.literal("remove").executes(PlotCommands::removePlot))
 			.then(Commands.literal("info").executes(PlotCommands::adminInfo))
 			.then(Commands.literal("list").executes(PlotCommands::listPlots))
-			.then(borderTree(Selections.Border.ALL));
+			.then(borderTree(Selections.Border.ALL))
+			.then(Commands.literal("bypass")
+				.executes(ctx -> bypass(ctx, null))
+				.then(Commands.literal("on").executes(ctx -> bypass(ctx, true)))
+				.then(Commands.literal("off").executes(ctx -> bypass(ctx, false))))
+			.then(Commands.literal("reload").executes(PlotCommands::reload));
 	}
 
 	static LiteralArgumentBuilder<CommandSourceStack> build() {
@@ -149,6 +154,13 @@ public final class PlotCommands {
 					.executes(PlotCommands::sell)))
 			.then(Commands.literal("unsell").executes(PlotCommands::unsell))
 			.then(Commands.literal("list").executes(PlotCommands::list))
+			.then(Commands.literal("trust")
+				.then(Commands.argument("player", GameProfileArgument.gameProfile())
+					.executes(ctx -> trust(ctx, true))))
+			.then(Commands.literal("untrust")
+				.then(Commands.argument("player", GameProfileArgument.gameProfile())
+					.executes(ctx -> trust(ctx, false))))
+			.then(Commands.literal("trusted").executes(PlotCommands::trusted))
 			.then(borderTree(Selections.Border.OWN))
 			.then(Commands.literal("help").executes(PlotCommands::help));
 	}
@@ -170,11 +182,14 @@ public final class PlotCommands {
 		src.sendSystemMessage(Msg.yellow("/wallet plot sell <price>").append(Msg.gray(" - List your plot for other players")));
 		src.sendSystemMessage(Msg.yellow("/wallet plot unsell").append(Msg.gray(" - Take your plot off the market")));
 		src.sendSystemMessage(Msg.yellow("/wallet plot list").append(Msg.gray(" - Plots for sale")));
+		src.sendSystemMessage(Msg.yellow("/wallet plot trust <player>").append(Msg.gray(" - Let a player build in your plot")));
+		src.sendSystemMessage(Msg.yellow("/wallet plot untrust <player>").append(Msg.gray(" - Take that back")));
+		src.sendSystemMessage(Msg.yellow("/wallet plot trusted").append(Msg.gray(" - Who may build in your plot")));
 		src.sendSystemMessage(Msg.yellow("/wallet plot border [on|off]").append(Msg.gray(" - Show the borders of your plots")));
 		if (src.hasPermission(2)) {
 			src.sendSystemMessage(Msg.red("/wallet admin plot wand").append(Msg.gray(" - Selection tool: left/right-click two corners")));
 			src.sendSystemMessage(Msg.red("/wallet admin plot ...").append(Msg.gray(
-				" - pos1/pos2/expand/select/deselect, add/resize/price/rename, setowner/reclaim/remove, info/list/border")));
+				" - pos1/pos2/expand/select/deselect, add/resize/price/rename, setowner/reclaim/remove, info/list/border, bypass/reload")));
 		}
 		return 1;
 	}
@@ -205,6 +220,7 @@ public final class PlotCommands {
 				.append(Msg.aqua(ownerName))
 				.append(size));
 			if (plot.owner().equals(myUuid)) {
+				player.sendSystemMessage(trustedLine(srv, plot));
 				player.sendSystemMessage(Msg.gray("Sell it with ").append(Msg.yellow("/wallet plot sell <price>")));
 			}
 			return 1;
@@ -456,6 +472,94 @@ public final class PlotCommands {
 			player.sendSystemMessage(Msg.gold("Showing the borders of your plots nearby")
 				.append(Msg.gray(" - turn off with ")).append(Msg.yellow("/wallet plot border off")));
 		}
+		return 1;
+	}
+
+	private static MutableComponent trustedLine(MinecraftServer srv, PlotDao.Plot plot) {
+		java.util.Set<String> trusted = WalletPlots.index().trustedOf(plot.key());
+		if (trusted.isEmpty()) return Msg.gray("Trusted: nobody yet - ").append(Msg.yellow("/wallet plot trust <player>"));
+		MutableComponent line = Msg.gray("Trusted: ");
+		boolean first = true;
+		for (String uuid : trusted.stream().sorted().toList()) {
+			if (!first) line.append(Msg.gray(", "));
+			line.append(Msg.aqua(WalletApi.playerName(srv, uuid)));
+			first = false;
+		}
+		return line;
+	}
+
+	private static int trust(CommandContext<CommandSourceStack> ctx, boolean add) {
+		if (!ready(ctx)) return 0;
+		ServerPlayer player = playerOrFail(ctx);
+		if (player == null) return 0;
+		GameProfile prof = firstProfileOrFail(ctx, "player");
+		if (prof == null) return 0;
+
+		PlotDao.Plot indexed = Plots.plotAt(player);
+		PlotDao.Plot plot = indexed != null ? WalletPlots.plots().getPlot(indexed.key()) : null;
+		if (plot == null || !player.getStringUUID().equals(plot.owner())) {
+			ctx.getSource().sendFailure(Msg.red("You do not own the plot you are standing on"));
+			return 0;
+		}
+		String uuid = prof.getId().toString();
+		if (uuid.equals(plot.owner())) {
+			ctx.getSource().sendFailure(Msg.red("You own " + plot.label() + " already"));
+			return 0;
+		}
+
+		if (add) {
+			if (!WalletPlots.plots().addTrust(plot.key(), uuid)) {
+				ctx.getSource().sendFailure(Msg.red("Could not save that, try again"));
+				return 0;
+			}
+			WalletPlots.reloadIndex();
+			player.sendSystemMessage(Msg.aqua(prof.getName()).append(Msg.gold(" may now build in ")).append(Msg.white(plot.label())));
+			ServerPlayer target = ctx.getSource().getServer().getPlayerList().getPlayer(prof.getId());
+			if (target != null) {
+				target.sendSystemMessage(Msg.aqua(player.getName().getString())
+					.append(Msg.gold(" trusts you to build in ")).append(Msg.white(plot.label())));
+			}
+		} else {
+			if (!WalletPlots.plots().removeTrust(plot.key(), uuid)) {
+				ctx.getSource().sendFailure(Msg.yellow(prof.getName()).append(Msg.red(" was not trusted in " + plot.label())));
+				return 0;
+			}
+			WalletPlots.reloadIndex();
+			player.sendSystemMessage(Msg.aqua(prof.getName()).append(Msg.gold(" may no longer build in ")).append(Msg.white(plot.label())));
+		}
+		return 1;
+	}
+
+	private static int trusted(CommandContext<CommandSourceStack> ctx) {
+		if (!ready(ctx)) return 0;
+		ServerPlayer player = playerOrFail(ctx);
+		if (player == null) return 0;
+		PlotDao.Plot plot = Plots.plotAt(player);
+		if (plot == null || !player.getStringUUID().equals(plot.owner())) {
+			ctx.getSource().sendFailure(Msg.red("You do not own the plot you are standing on"));
+			return 0;
+		}
+		player.sendSystemMessage(Msg.gold(plot.label() + " - ").append(trustedLine(ctx.getSource().getServer(), plot)));
+		return 1;
+	}
+
+	private static int bypass(CommandContext<CommandSourceStack> ctx, Boolean on) {
+		ServerPlayer player = playerOrFail(ctx);
+		if (player == null) return 0;
+		boolean enable = on != null ? on : !Selections.bypass(player.getUUID());
+		Selections.setBypass(player.getUUID(), enable);
+		player.sendSystemMessage(enable
+			? Msg.gold("Plot bypass ON").append(Msg.gray(" - you can build in every plot until you turn it off or log out"))
+			: Msg.gold("Plot bypass OFF").append(Msg.gray(" - plots protect themselves from you again")));
+		return 1;
+	}
+
+	private static int reload(CommandContext<CommandSourceStack> ctx) {
+		var cfg = WalletPlots.reloadConfig();
+		boolean plots = WalletPlots.isReady() && WalletPlots.reloadIndex();
+		ctx.getSource().sendSystemMessage(Msg.gold("Reloaded walletplots.json")
+			.append(Msg.gray(" (" + cfg.allowedBlocks.size() + " allowed blocks, " + cfg.allowedEntities.size() + " allowed entities)"))
+			.append(plots ? Msg.gray(" and " + WalletPlots.index().all().size() + " plots") : Msg.empty()));
 		return 1;
 	}
 
@@ -844,6 +948,7 @@ public final class PlotCommands {
 			owner.append(Msg.gray(", listed for ")).append(Msg.green(Msg.formatBalance(plot.salePrice())));
 		}
 		ctx.getSource().sendSystemMessage(owner);
+		if (plot.owner() != null) ctx.getSource().sendSystemMessage(trustedLine(srv, plot));
 		ctx.getSource().sendSystemMessage(Msg.gray("Key: " + plot.key() + (plot.legacyChunk() ? " (chunk plot)" : "")));
 		return 1;
 	}

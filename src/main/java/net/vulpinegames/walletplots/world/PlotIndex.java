@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Immutable snapshot of every plot, built from the database and swapped in
@@ -16,11 +17,12 @@ import java.util.Map;
  * chunks) sits in a short per-dimension list that every lookup also scans.
  */
 public final class PlotIndex {
-	public static final PlotIndex EMPTY = new PlotIndex(List.of());
+	public static final PlotIndex EMPTY = new PlotIndex(List.of(), Map.of());
 
 	private static final int MAX_BUCKETED_CHUNKS = 4096;
 
 	private final List<PlotDao.Plot> all;
+	private final Map<String, Set<String>> trust;
 	private final Map<String, Dim> byDim = new HashMap<>();
 
 	private static final class Dim {
@@ -29,8 +31,9 @@ public final class PlotIndex {
 		final List<PlotDao.Plot> all = new ArrayList<>();
 	}
 
-	public PlotIndex(List<PlotDao.Plot> plots) {
+	public PlotIndex(List<PlotDao.Plot> plots, Map<String, Set<String>> trust) {
 		this.all = List.copyOf(plots);
+		this.trust = Map.copyOf(trust);
 		for (PlotDao.Plot plot : plots) {
 			Dim dim = byDim.computeIfAbsent(plot.dim(), d -> new Dim());
 			dim.all.add(plot);
@@ -80,6 +83,17 @@ public final class PlotIndex {
 
 	public PlotDao.Plot at(String dim, BlockPos pos) {
 		return at(dim, pos.getX(), pos.getY(), pos.getZ());
+	}
+
+	/** Whether the plot's owner trusts this player to build. */
+	public boolean trusted(String plotKey, String uuid) {
+		Set<String> set = trust.get(plotKey);
+		return set != null && set.contains(uuid);
+	}
+
+	public Set<String> trustedOf(String plotKey) {
+		Set<String> set = trust.get(plotKey);
+		return set != null ? set : Set.of();
 	}
 
 	public PlotDao.Plot byKey(String key) {

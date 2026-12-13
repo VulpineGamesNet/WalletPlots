@@ -9,7 +9,7 @@ import net.neoforged.fml.common.Mod;
 public class NeoforgeEntrypoint {
 
 	public NeoforgeEntrypoint() {
-		WalletPlots.onInitialize();
+		WalletPlots.onInitialize(net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get());
 	}
 }
 //?}
