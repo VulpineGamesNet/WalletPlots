@@ -64,7 +64,8 @@ public class FabricEntrypoint implements ModInitializer {
 	// Plot protection, in the default phase: after the wand and Wallet's shop
 	// clicks (early phases, and they end the chain on what they handle).
 	// Fabric cannot let a block react while refusing the held item, so the
-	// DENY_ITEM cases refuse the whole click. No farmland-trample event here.
+	// DENY_ITEM cases refuse the whole click. Trampling, explosions, pistons,
+	// fluids, fire, dispensers and hoppers are mixins, shared by every loader.
 	private static void registerProtection() {
 		AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) -> {
 			if (level.isClientSide() || !(player instanceof ServerPlayer sp)) return InteractionResult.PASS;

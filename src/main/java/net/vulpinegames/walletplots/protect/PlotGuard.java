@@ -164,10 +164,86 @@ public final class PlotGuard {
 		return false;
 	}
 
-	/** An entity (a player) trampling farmland. True = deny. */
+	/**
+	 * Something turning farmland back to dirt by landing on it. Only players
+	 * who may build there may; mobs never trample plot farmland. True = deny.
+	 */
 	public static boolean onTrample(Entity entity, Level level, BlockPos pos) {
-		if (!(entity instanceof ServerPlayer player)) return false;
-		return forbidden(player, level, pos) != null;
+		if (entity == null) return false;
+		if (entity instanceof ServerPlayer player) return forbidden(player, level, pos) != null;
+		return WalletPlots.index().at(Plots.dimString(level), pos) != null;
+	}
+
+	// ---------------------------------------------------------------- environment
+	// Called from the mixins, on hot paths (fluid flow, fire ticks): every
+	// check starts with the cheapest possible "no plots here" exit.
+
+	private static PlotDao.Plot plotAt(Level level, BlockPos pos) {
+		String dim = Plots.dimString(level);
+		var index = WalletPlots.index();
+		return index.hasDim(dim) ? index.at(dim, pos) : null;
+	}
+
+	/** Whether two blocks belong to the same plot, or are both outside any plot. */
+	public static boolean samePlot(Level level, BlockPos a, BlockPos b) {
+		if (!WalletPlots.index().hasDim(Plots.dimString(level))) return true;
+		PlotDao.Plot pa = plotAt(level, a);
+		PlotDao.Plot pb = plotAt(level, b);
+		return pa == null ? pb == null : pb != null && pa.key().equals(pb.key());
+	}
+
+	/** A hopper (or hopper minecart) may only pull from a plot it sits in: no draining a plot chest from below. */
+	public static boolean hopperMayPull(Level level, BlockPos hopper, BlockPos source) {
+		if (!WalletPlots.index().hasDim(Plots.dimString(level))) return true;
+		PlotDao.Plot from = plotAt(level, source);
+		if (from == null) return true;
+		PlotDao.Plot at = plotAt(level, hopper);
+		return at != null && at.key().equals(from.key());
+	}
+
+	/** Explosions never destroy blocks inside a plot. */
+	public static boolean explosionSpares(Level level, BlockPos pos) {
+		return plotAt(level, pos) != null;
+	}
+
+	/**
+	 * Fire and lava spread and burn only well away from plots: true when any
+	 * plot is within the box around pos they can reach in one tick.
+	 */
+	public static boolean nearPlot(Level level, BlockPos pos, int sideways, int down, int up) {
+		String dim = Plots.dimString(level);
+		var index = WalletPlots.index();
+		if (!index.hasDim(dim)) return false;
+		return index.anyIn(dim, new net.vulpinegames.walletplots.world.PlotBox(
+			pos.getX() - sideways, pos.getY() - down, pos.getZ() - sideways,
+			pos.getX() + sideways, pos.getY() + up, pos.getZ() + sideways));
+	}
+
+	/**
+	 * A piston's push: every block it moves (both where it was and where it
+	 * goes), every block it breaks and its head must be in the piston's own
+	 * plot, or all outside plots. True = refuse the move.
+	 */
+	public static boolean pistonCrossesPlot(Level level, BlockPos piston, java.util.List<BlockPos> touched) {
+		if (!WalletPlots.index().hasDim(Plots.dimString(level))) return false;
+		for (BlockPos pos : touched) {
+			if (!samePlot(level, piston, pos)) return true;
+		}
+		return false;
+	}
+
+	/**
+	 * Item frames, paintings and leash knots in a plot: only a player who may
+	 * build there can break them - not explosions, other players, mobs or
+	 * their projectiles. True = cancel the damage.
+	 */
+	public static boolean hangingHurt(Entity hanging, DamageSource source) {
+		if (hanging.level().isClientSide()) return false;
+		PlotDao.Plot plot = plotAt(hanging.level(), hanging.blockPosition());
+		if (plot == null) return false;
+		if (source.getEntity() instanceof ServerPlayer player) return deny(player, canBuild(player, plot) ? null : plot);
+		// Creative-mode /kill and the void still work.
+		return !source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY);
 	}
 
 	// ---------------------------------------------------------------- entities
@@ -190,11 +266,16 @@ public final class PlotGuard {
 	}
 
 	/**
-	 * Damage to a living entity (animals, villagers, armour stands) caused by
-	 * a player - by hand or by projectile. True = cancel the damage.
+	 * Damage to a living entity (animals, villagers, armour stands) in a plot:
+	 * by a player who may not build there - by hand or by projectile - or by
+	 * any explosion. True = cancel the damage.
 	 */
 	public static boolean onDamage(LivingEntity target, DamageSource source) {
 		if (!protectedEntity(target)) return false;
+		if (source.is(net.minecraft.tags.DamageTypeTags.IS_EXPLOSION)) {
+			// Nobody blows up a plot's animals, villagers or armour stands.
+			return plotAt(target.level(), target.blockPosition()) != null;
+		}
 		if (!(source.getEntity() instanceof ServerPlayer player)) return false;
 		return deny(player, forbidden(player, target.level(), target.blockPosition()));
 	}

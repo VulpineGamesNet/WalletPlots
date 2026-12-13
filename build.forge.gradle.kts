@@ -90,3 +90,25 @@ dependencies {
 		exclude("*sources*", "*javadoc*")
 	})
 }
+
+// Forge 1.20.1 runs on SRG names, so the mixins need a refmap. The annotation processor writes it,
+// and the mixin config gets a "refmap" entry only in the Forge jar (NeoForge and Fabric don't need one;
+// Loom adds its own).
+mixin {
+	add(sourceSets["main"], "${prop("mod.id")}.refmap.json")
+	config("${prop("mod.id")}.mixins.json")
+}
+
+dependencies {
+	annotationProcessor("org.spongepowered:mixin:0.8.5:processor")
+}
+
+tasks.named<ProcessResources>("processResources") {
+	// Locals, not script properties: the configuration cache can't serialize the script object.
+	val modId = prop("mod.id")
+	val refmapLine = "  \"refmap\": \"$modId.refmap.json\","
+	inputs.property("refmapLine", refmapLine)
+	filesMatching("$modId.mixins.json") {
+		filter { line -> if (line.trimStart().startsWith("\"package\"")) "$line\n$refmapLine" else line }
+	}
+}

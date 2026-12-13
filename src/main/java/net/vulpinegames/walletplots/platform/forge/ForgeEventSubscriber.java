@@ -142,13 +142,6 @@ public class ForgeEventSubscriber {
 	}
 
 	@SubscribeEvent(priority = EventPriority.HIGH)
-	public static void protectTrample(BlockEvent.FarmlandTrampleEvent event) {
-		if (event.getLevel() instanceof ServerLevel level && PlotGuard.onTrample(event.getEntity(), level, event.getPos())) {
-			event.setCanceled(true);
-		}
-	}
-
-	@SubscribeEvent(priority = EventPriority.HIGH)
 	public static void protectAttack(AttackEntityEvent event) {
 		ServerPlayer player = anyPlayer(event.getEntity());
 		if (player != null && PlotGuard.onAttackEntity(player, event.getTarget())) event.setCanceled(true);
