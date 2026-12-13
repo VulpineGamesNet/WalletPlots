@@ -1,21 +1,55 @@
 # WalletPlots
 
 Addon for the [Wallet](https://github.com/VulpineGamesNet/Wallet) economy mod:
-purchasable named plots (one chunk each), sold and resold through the wallet.
-Java port of the standalone plots KubeJS script; same features, same messages.
+purchasable named plots of any size, sold and resold through the wallet.
+Server-side only: vanilla clients need nothing.
+
+## Plots
+
+A plot is a 3D box (two corners, inclusive), any size, never overlapping
+another plot. A box can also be "full height" - it then covers every Y level
+of the dimension; script-era chunk plots were converted to exactly that.
+
+Admins draw plots with the **Plot Wand** (`/wallet admin plot wand`, a tagged
+blaze rod): left-click a block for corner 1, right-click a block for corner 2.
+While the wand is held, the selection is outlined with particles only that
+admin sees, nearby plots are outlined in their state colour, and the action
+bar shows the size - in red if it overlaps a plot.
+
+| Admin command (`/wallet admin plot ...`) | |
+|---|---|
+| `wand` | Get the Plot Wand |
+| `pos1`, `pos2` | Set a corner at your feet |
+| `expand <n> [up\|down\|north\|south\|east\|west]` | Grow the selection (default: the way you look) |
+| `expand vert` | Make the selection full height |
+| `select` / `deselect` | Load the plot you stand in into the selection / clear it |
+| `add <price> [name]` | Create a plot from the selection |
+| `resize` | Give the plot you stand in the selected box |
+| `price <price>`, `rename <name>` | Change the plot you stand in |
+| `setowner <player>`, `reclaim`, `remove` | Hand out, take back, delete it |
+| `info`, `list` | Details of the plot you stand in / every plot |
+| `border [on\|off]` | Outline every plot nearby |
+
+Players use `/wallet plot` (price/owner of the plot they stand in), `buy`,
+`sell <price>`, `unsell`, `list`, and `border [on|off]` to outline their own
+plots. Border colours: green free, yellow for sale by its owner, blue owned,
+aqua yours, white the wand selection (red when it overlaps).
+
+## Integration
 
 - Hard dependency on `wallet` - grafts `/wallet plot` and `/wallet admin plot`
   onto its command tree (Brigadier merges same-name roots).
 - Uses Wallet's database through `WalletApi`: same SQLite file or MySQL
   database, zero configuration of its own. Owns the `wallet_plots` table with
   its own `walletplots_schema` migration versioning.
-- Claim integration is runtime-optional via reflection: FTB Chunks (claims to
-  a team, owner must be online) or Open Parties and Claims (claims by UUID,
-  offline owners fine). Without either, plots are recorded but not
-  auto-claimed.
+- Claim integration is runtime-optional via reflection and only used for
+  converted chunk plots that still cover exactly their chunk: buying one claims
+  the chunk through FTB Chunks (claims to a team, owner must be online) or Open
+  Parties and Claims (claims by UUID, offline owners fine). Plots drawn with the
+  wand never claim chunks.
 - Migrating a script-era `kubeshop_plots` table is a one-off operational step:
   see `scripts/migrate-kubeshop-to-wallet.sql` in the Wallet repo.
 
 Build: same Stonecutter matrix as Wallet (`1.20.1-forge`, `1.20.1-fabric`,
 `1.21.1-neoforge`, `1.21.1-fabric`). Building needs the Wallet jars present at
-`../Wallet/versions/<target>/build/libs/`.
+`../Wallet/versions/<target>/build/libs/` (or under `$WALLET_PROJECT_DIR`).

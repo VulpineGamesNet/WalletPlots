@@ -2,6 +2,7 @@ package net.vulpinegames.walletplots.db;
 
 import net.vulpinegames.wallet.api.WalletApi;
 import net.vulpinegames.walletplots.WalletPlots;
+import net.vulpinegames.walletplots.world.PlotBox;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -11,14 +12,29 @@ import java.sql.Types;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Straight port of the script's plot persistence, race guards included. */
+/**
+ * Plot persistence, race guards included. Every write that changes where a
+ * plot is or who owns it is followed by a {@link WalletPlots#reloadIndex()}
+ * from the caller, so protection never reads the database per event.
+ */
 public final class PlotDao {
 	/** salePrice is the owner's own asking price, null when they are not reselling. */
-	public record Plot(String key, String dim, int cx, int cz, int price,
+	public record Plot(String key, String dim, PlotBox box, int price,
 	                   String owner, Integer salePrice, String name) {
-		/** What players see instead of chunk coordinates. */
+		/** What players see instead of coordinates. */
 		public String label() {
 			return name != null ? name : "Unnamed plot";
+		}
+
+		/**
+		 * A script-era chunk plot, keyed {@code <dim>_<cx>_<cz>}, still covering
+		 * exactly its chunk. Its buyers got a claim-mod claim, so these plots
+		 * keep the claim handling; plots made from a selection (keyed
+		 * {@code <dim>@x,y,z}) or resized since never claim chunks.
+		 */
+		public boolean legacyChunk() {
+			return key.indexOf('@') < 0
+				&& box.equals(PlotBox.ofChunk(Math.floorDiv(box.minX(), 16), Math.floorDiv(box.minZ(), 16)));
 		}
 	}
 
@@ -58,35 +74,82 @@ public final class PlotDao {
 		}
 	}
 
-	public boolean savePlot(String plotKey, String dim, int cx, int cz, int price, String name) {
-		String sql = WalletApi.isMysql()
-			? "INSERT INTO wallet_plots (plot_key, dimension, chunk_x, chunk_z, price, name) VALUES (?, ?, ?, ?, ?, ?) " +
-			  "ON DUPLICATE KEY UPDATE price = ?, name = ?"
-			: "INSERT INTO wallet_plots (plot_key, dimension, chunk_x, chunk_z, price, name) VALUES (?, ?, ?, ?, ?, ?) " +
-			  "ON CONFLICT(plot_key) DO UPDATE SET price = excluded.price, name = excluded.name";
+	/** A new plot from a selection. False if the key exists or the write failed. */
+	public boolean insertPlot(String plotKey, String dim, PlotBox box, int price, String name) {
 		try (Connection conn = WalletApi.connection();
-		     PreparedStatement stmt = conn.prepareStatement(sql)) {
+		     PreparedStatement stmt = conn.prepareStatement(
+			     "INSERT INTO wallet_plots (plot_key, dimension, chunk_x, chunk_z, min_x, min_y, min_z, max_x, max_y, max_z, price, name) " +
+			     "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
 			stmt.setString(1, plotKey);
 			stmt.setString(2, dim);
-			stmt.setInt(3, cx);
-			stmt.setInt(4, cz);
-			stmt.setInt(5, price);
-			stmt.setString(6, name);
-			if (WalletApi.isMysql()) {
-				stmt.setInt(7, price);
-				stmt.setString(8, name);
-			}
+			// chunk_x/chunk_z are NOT NULL from schema 1; they hold the min
+			// corner's chunk and nothing reads them any more.
+			stmt.setInt(3, Math.floorDiv(box.minX(), 16));
+			stmt.setInt(4, Math.floorDiv(box.minZ(), 16));
+			setBox(stmt, 5, box);
+			stmt.setInt(11, price);
+			stmt.setString(12, name);
 			stmt.executeUpdate();
 			return true;
 		} catch (SQLException e) {
-			WalletPlots.LOGGER.error("[WalletPlots] savePlot error: {}", e.toString());
+			WalletPlots.LOGGER.error("[WalletPlots] insertPlot error: {}", e.toString());
 			return false;
 		}
 	}
 
+	public boolean updateBox(String plotKey, PlotBox box) {
+		try (Connection conn = WalletApi.connection();
+		     PreparedStatement stmt = conn.prepareStatement(
+			     "UPDATE wallet_plots SET min_x = ?, min_y = ?, min_z = ?, max_x = ?, max_y = ?, max_z = ? WHERE plot_key = ?")) {
+			setBox(stmt, 1, box);
+			stmt.setString(7, plotKey);
+			return stmt.executeUpdate() > 0;
+		} catch (SQLException e) {
+			WalletPlots.LOGGER.error("[WalletPlots] updateBox error: {}", e.toString());
+			return false;
+		}
+	}
+
+	public boolean renamePlot(String plotKey, String name) {
+		try (Connection conn = WalletApi.connection();
+		     PreparedStatement stmt = conn.prepareStatement("UPDATE wallet_plots SET name = ? WHERE plot_key = ?")) {
+			stmt.setString(1, name);
+			stmt.setString(2, plotKey);
+			return stmt.executeUpdate() > 0;
+		} catch (SQLException e) {
+			WalletPlots.LOGGER.error("[WalletPlots] renamePlot error: {}", e.toString());
+			return false;
+		}
+	}
+
+	/** The server's price - what an unowned plot sells for. */
+	public boolean setPrice(String plotKey, int price) {
+		try (Connection conn = WalletApi.connection();
+		     PreparedStatement stmt = conn.prepareStatement("UPDATE wallet_plots SET price = ? WHERE plot_key = ?")) {
+			stmt.setInt(1, price);
+			stmt.setString(2, plotKey);
+			return stmt.executeUpdate() > 0;
+		} catch (SQLException e) {
+			WalletPlots.LOGGER.error("[WalletPlots] setPrice error: {}", e.toString());
+			return false;
+		}
+	}
+
+	private static void setBox(PreparedStatement stmt, int first, PlotBox box) throws SQLException {
+		stmt.setInt(first, box.minX());
+		stmt.setInt(first + 1, box.minY());
+		stmt.setInt(first + 2, box.minZ());
+		stmt.setInt(first + 3, box.maxX());
+		stmt.setInt(first + 4, box.maxY());
+		stmt.setInt(first + 5, box.maxZ());
+	}
+
 	public boolean deletePlot(String plotKey) {
 		try (Connection conn = WalletApi.connection();
+		     PreparedStatement trust = conn.prepareStatement("DELETE FROM wallet_plot_trust WHERE plot_key = ?");
 		     PreparedStatement stmt = conn.prepareStatement("DELETE FROM wallet_plots WHERE plot_key = ?")) {
+			trust.setString(1, plotKey);
+			trust.executeUpdate();
 			stmt.setString(1, plotKey);
 			return stmt.executeUpdate() > 0;
 		} catch (SQLException e) {
@@ -178,27 +241,40 @@ public final class PlotDao {
 		}
 	}
 
+	/** Every plot; empty when the query fails (the error is logged). */
 	public List<Plot> getAllPlots() {
+		List<Plot> plots = loadAllPlots();
+		return plots != null ? plots : new ArrayList<>();
+	}
+
+	/**
+	 * Every plot, or null when the query fails - the index must tell "no plots"
+	 * from "database hiccup", or one failed reload would drop all protection.
+	 */
+	public List<Plot> loadAllPlots() {
 		List<Plot> plots = new ArrayList<>();
 		try (Connection conn = WalletApi.connection();
 		     PreparedStatement stmt = conn.prepareStatement(
-			     "SELECT * FROM wallet_plots ORDER BY dimension, chunk_x, chunk_z");
+			     "SELECT * FROM wallet_plots ORDER BY dimension, min_x, min_z, min_y");
 		     ResultSet rs = stmt.executeQuery()) {
 			while (rs.next()) plots.add(readPlotRow(rs));
+			return plots;
 		} catch (SQLException e) {
-			WalletPlots.LOGGER.error("[WalletPlots] getAllPlots error: {}", e.toString());
+			WalletPlots.LOGGER.error("[WalletPlots] loadAllPlots error: {}", e.toString());
+			return null;
 		}
-		return plots;
 	}
 
 	private static Plot readPlotRow(ResultSet rs) throws SQLException {
 		int salePriceRaw = rs.getInt("sale_price");
 		Integer salePrice = rs.wasNull() ? null : salePriceRaw;
+		PlotBox box = new PlotBox(
+			rs.getInt("min_x"), rs.getInt("min_y"), rs.getInt("min_z"),
+			rs.getInt("max_x"), rs.getInt("max_y"), rs.getInt("max_z"));
 		return new Plot(
 			rs.getString("plot_key"),
 			rs.getString("dimension"),
-			rs.getInt("chunk_x"),
-			rs.getInt("chunk_z"),
+			box,
 			rs.getInt("price"),
 			rs.getString("owner_uuid"),
 			salePrice,

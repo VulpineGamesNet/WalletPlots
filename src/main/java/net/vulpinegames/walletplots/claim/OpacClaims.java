@@ -79,8 +79,8 @@ public final class OpacClaims implements ClaimProvider {
 	private record ChunkRef(ResourceLocation dim, int cx, int cz) {}
 
 	private static ChunkRef chunkOf(ServerPlayer player) {
-		Plots.PlotPos pos = Plots.playerPlot(player);
-		return new ChunkRef(ResourceLocation.tryParse(Plots.dimIdOf(pos.dim())), pos.cx(), pos.cz());
+		return new ChunkRef(ResourceLocation.tryParse(Plots.dimString(player.level())),
+			player.blockPosition().getX() >> 4, player.blockPosition().getZ() >> 4);
 	}
 
 	private static UUID ownerOf(Object claim) throws Exception {
