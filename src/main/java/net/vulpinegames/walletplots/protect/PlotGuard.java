@@ -174,6 +174,27 @@ public final class PlotGuard {
 		return WalletPlots.index().at(Plots.dimString(level), pos) != null;
 	}
 
+	// ---------------------------------------------------------------- claim mods
+
+	/**
+	 * Owner override for claim mods (FTB Chunks, Open Parties and Claims):
+	 * true when the actor is a player who may build in the plot at pos, so the
+	 * claim mod should stand aside and let WalletPlots' own rules decide.
+	 * Everyone else stays subject to the claim mod as before.
+	 */
+	public static boolean claimOverride(Entity actor, Level level, BlockPos pos) {
+		if (!(actor instanceof ServerPlayer player) || level == null || pos == null) return false;
+		if (!WalletPlots.isReady()) return false;
+		PlotDao.Plot plot = plotAt(level, pos);
+		return plot != null && canBuild(player, plot);
+	}
+
+	/** Same, for an action touching two blocks (a bucket: the clicked block and the one in front). */
+	public static boolean claimOverride(Entity actor, Level level, BlockPos a, BlockPos b) {
+		if (!claimOverride(actor, level, a)) return false;
+		return samePlot(level, a, b);
+	}
+
 	// ---------------------------------------------------------------- environment
 	// Called from the mixins, on hot paths (fluid flow, fire ticks): every
 	// check starts with the cheapest possible "no plots here" exit.

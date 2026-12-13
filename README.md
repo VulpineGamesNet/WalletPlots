@@ -95,6 +95,15 @@ blocks that go through the vanilla code paths.
   the chunk through FTB Chunks (claims to a team, owner must be online) or Open
   Parties and Claims (claims by UUID, offline owners fine). Plots drawn with the
   wand never claim chunks.
+- **Plots inside claims** (typically a server claim around spawn): inside their
+  own plot, the owner, players they trust and ops with `bypass` on get past
+  FTB Chunks and Open Parties and Claims, and WalletPlots' own rules decide.
+  Everyone else stays under the claim mod's rules, and just outside the plot the
+  claim applies to the owner too. These hooks are an optional mixin config
+  (`walletplots.compat.mixins.json`): without the claim mod, or with a version
+  whose methods changed, they are skipped and nothing breaks. Tested with FTB
+  Chunks 2101.1.25 (NeoForge 1.21.1) and Open Parties and Claims 0.25.8 (Forge
+  1.20.1).
 - Migrating a script-era `kubeshop_plots` table is a one-off operational step:
   see `scripts/migrate-kubeshop-to-wallet.sql` in the Wallet repo.
 

@@ -33,6 +33,10 @@ Plots of any size, drawn in game.
   Item frames, paintings and animals in plots survive explosions; mobs can't
   trample plot farmland.
 - Forge 1.20.1 builds now ship a mixin refmap.
+- Plots inside FTB Chunks or Open Parties and Claims claims (e.g. a server
+  claim around spawn): the owner, trusted players and ops with bypass can
+  build in the plot; the claim mod still applies to everyone else and outside
+  the plot. Optional hooks, skipped when the claim mod is missing.
 
 ## 0.1.0
 
