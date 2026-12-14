@@ -41,6 +41,9 @@ public final class PlotEvents {
 			msg.append(Msg.gray(" · selection " + box.sizeLabel() + ", " + String.format("%,d", box.volume()) + " blocks"));
 		}
 		player.sendSystemMessage(msg);
+		// The client predicted its own outcome for the click (a mod may "consume" the blaze rod
+		// client-side) and cancelling server-side never corrects it: resend the inventory.
+		player.containerMenu.sendAllDataToRemote();
 	}
 
 	private static int bootstrapTicks;
