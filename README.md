@@ -63,6 +63,26 @@ may only act inside the plot it stands in, so owners can automate their own
 plot but not reach into a neighbour's. A plot's trust list is cleared whenever
 it changes owner.
 
+The world can't reach in either:
+
+- **Explosions** (TNT, creepers, beds, end crystals...) leave plot blocks,
+  item frames, paintings, armour stands and animals alone; the blast still
+  breaks blocks outside plots.
+- **Pistons** can't push or pull blocks across a plot's border, or between
+  two plots. A piston and the blocks it moves all inside one plot work as usual.
+- **Water and lava** don't flow into or out of a plot, or from one plot into
+  the next.
+- **Fire** next to a plot doesn't spread or burn blocks, and lava near a plot
+  doesn't set things alight. Fire elsewhere follows `doFireTick` as usual.
+- **Dispensers and droppers** can't fire into a plot from outside it, or out of
+  one, and a hopper (or hopper minecart) outside a plot can't pull items out of
+  a plot chest above it.
+- **Farmland** in a plot isn't trampled by mobs or by players who can't build
+  there.
+
+These rules live in mixins shared by every loader, so they also stop modded
+blocks that go through the vanilla code paths.
+
 ## Integration
 
 - Hard dependency on `wallet` - grafts `/wallet plot` and `/wallet admin plot`

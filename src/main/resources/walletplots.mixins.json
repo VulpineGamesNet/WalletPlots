@@ -6,6 +6,17 @@
   "injectors": {
     "defaultRequire": 1
   },
-  "mixins": [],
+  "mixins": [
+    "DispenserBlockMixin",
+    "ExplosionMixin",
+    "FarmBlockMixin",
+    "HopperBlockEntityMixin",
+    "FireBlockMixin",
+    "FlowingFluidMixin",
+    "HangingEntityMixin",
+    "ItemFrameMixin",
+    "LavaFluidMixin",
+    "PistonBaseBlockMixin"
+  ],
   "client": []
 }

@@ -81,6 +81,29 @@ public final class PlotIndex {
 		return null;
 	}
 
+	/** Whether any plot meets the box - for fire and lava, which act a few blocks out. */
+	public boolean anyIn(String dim, PlotBox box) {
+		Dim d = byDim.get(dim);
+		if (d == null) return false;
+		for (int cx = box.minX() >> 4; cx <= box.maxX() >> 4; cx++) {
+			for (int cz = box.minZ() >> 4; cz <= box.maxZ() >> 4; cz++) {
+				List<PlotDao.Plot> bucket = d.byChunk.get(chunkKey(cx, cz));
+				if (bucket == null) continue;
+				for (PlotDao.Plot p : bucket) {
+					if (p.box().intersects(box)) return true;
+				}
+			}
+		}
+		for (PlotDao.Plot p : d.huge) {
+			if (p.box().intersects(box)) return true;
+		}
+		return false;
+	}
+
+	public boolean hasDim(String dim) {
+		return byDim.containsKey(dim);
+	}
+
 	public PlotDao.Plot at(String dim, BlockPos pos) {
 		return at(dim, pos.getX(), pos.getY(), pos.getZ());
 	}

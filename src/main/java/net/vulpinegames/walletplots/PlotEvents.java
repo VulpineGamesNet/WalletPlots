@@ -46,11 +46,13 @@ public final class PlotEvents {
 	private static int bootstrapTicks;
 
 	public static void onServerTick(MinecraftServer server) {
-		// Protection needs the index loaded, and Wallet may come up after us:
-		// keep trying every 5 seconds rather than waiting for a plot command.
-		if (!WalletPlots.isReady() && ++bootstrapTicks >= 100) {
+		// Protection needs the index loaded, and Wallet may come up after us: keep trying every
+		// second for the first minute (plots are unprotected until then), then every 5 seconds.
+		if (!WalletPlots.isReady()) {
+			bootstrapTicks++;
+			if (bootstrapTicks % (bootstrapTicks <= 1200 ? 20 : 100) == 0) WalletPlots.ensureReady();
+		} else {
 			bootstrapTicks = 0;
-			WalletPlots.ensureReady();
 		}
 		BorderRenderer.onServerTick(server);
 	}

@@ -28,6 +28,11 @@ Plots of any size, drawn in game.
 - `/wallet admin plot bypass [on|off]` - ops no longer build in plots by
   default. `/wallet admin plot reload` re-reads the config and plots.
 - Plots load as soon as Wallet's database is up, not on the first plot command.
+- Environment protection: explosions, pistons, flowing water and lava, fire
+  spread, lava ignition, dispensers, droppers and hoppers can't change a plot from outside it.
+  Item frames, paintings and animals in plots survive explosions; mobs can't
+  trample plot farmland.
+- Forge 1.20.1 builds now ship a mixin refmap.
 
 ## 0.1.0
 
