@@ -156,7 +156,7 @@ abstract class ModPlatformPlugin @Inject constructor() : Plugin<Project> {
 			archiveBaseName.set(ctx.modId)
 			dependsOn(generateTask)
 			if (ctx.loader is Loader.Forge) {
-				manifest.attributes(ctx.loader.mixinConfigAttribute to "${ctx.modId}.mixins.json")
+				manifest.attributes(ctx.loader.mixinConfigAttribute to "${ctx.modId}.mixins.json,${ctx.modId}.compat.mixins.json")
 			}
 		}
 	}
@@ -172,7 +172,11 @@ abstract class ModPlatformPlugin @Inject constructor() : Plugin<Project> {
 
 	private fun Project.configureFletchingTable(ctx: Context) {
 		extensions.configure<FletchingTableExtension> {
-			mixins.create("main") { mixin("default", "${ctx.modId}.mixins.json") }
+			mixins.create("main") {
+				mixin("default", "${ctx.modId}.mixins.json")
+				// Optional claim-mod hooks (@MixinEnvironment("compat")): a non-required config.
+				mixin("compat", "${ctx.modId}.compat.mixins.json")
+			}
 			j52j.register("main") { extension("json", "**/*.json5") }
 		}
 	}

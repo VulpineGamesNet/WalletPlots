@@ -97,6 +97,7 @@ dependencies {
 mixin {
 	add(sourceSets["main"], "${prop("mod.id")}.refmap.json")
 	config("${prop("mod.id")}.mixins.json")
+	config("${prop("mod.id")}.compat.mixins.json")
 }
 
 dependencies {
@@ -108,7 +109,7 @@ tasks.named<ProcessResources>("processResources") {
 	val modId = prop("mod.id")
 	val refmapLine = "  \"refmap\": \"$modId.refmap.json\","
 	inputs.property("refmapLine", refmapLine)
-	filesMatching("$modId.mixins.json") {
+	filesMatching("$modId*.mixins.json") {
 		filter { line -> if (line.trimStart().startsWith("\"package\"")) "$line\n$refmapLine" else line }
 	}
 }

@@ -1,0 +1,15 @@
+{
+  "package": "net.vulpinegames.walletplots.compat.mixin",
+  "plugin": "net.vulpinegames.walletplots.compat.CompatMixinPlugin",
+  "required": false,
+  "minVersion": "0.8",
+  "compatibilityLevel": "${java}",
+  "injectors": {
+    "defaultRequire": 0
+  },
+  "mixins": [
+    "FtbChunksManagerMixin",
+    "OpacChunkProtectionMixin"
+  ],
+  "client": []
+}
