@@ -4,6 +4,10 @@ Addon for the [Wallet](https://github.com/VulpineGamesNet/Wallet) economy mod:
 purchasable named plots of any size, sold and resold through the wallet.
 Server-side only: vanilla clients need nothing.
 
+**Upgrading from 0.1.0?** It's automatic, but ops no longer build in other
+people's plots by default and WalletPlots now protects plots itself: see
+[CHANGELOG.md](CHANGELOG.md#upgrading-from-010).
+
 ## Plots
 
 A plot is a 3D box (two corners, inclusive), any size, never overlapping
