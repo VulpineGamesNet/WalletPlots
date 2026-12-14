@@ -44,6 +44,10 @@ public final class Msg {
 		return Component.literal(text).withStyle(ChatFormatting.AQUA);
 	}
 
+	public static MutableComponent blue(String text) {
+		return Component.literal(text).withStyle(ChatFormatting.BLUE);
+	}
+
 	public static MutableComponent lightPurple(String text) {
 		return Component.literal(text).withStyle(ChatFormatting.LIGHT_PURPLE);
 	}

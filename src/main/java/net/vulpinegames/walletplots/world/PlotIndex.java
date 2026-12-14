@@ -1,0 +1,101 @@
+package net.vulpinegames.walletplots.world;
+
+import net.minecraft.core.BlockPos;
+import net.vulpinegames.walletplots.db.PlotDao;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Immutable snapshot of every plot, built from the database and swapped in
+ * whole after each change. Lookups run on every protected action, so they
+ * must never touch the database: plots are bucketed by the chunk columns they
+ * cover, and the rare huge plot (more than {@link #MAX_BUCKETED_CHUNKS}
+ * chunks) sits in a short per-dimension list that every lookup also scans.
+ */
+public final class PlotIndex {
+	public static final PlotIndex EMPTY = new PlotIndex(List.of());
+
+	private static final int MAX_BUCKETED_CHUNKS = 4096;
+
+	private final List<PlotDao.Plot> all;
+	private final Map<String, Dim> byDim = new HashMap<>();
+
+	private static final class Dim {
+		final Map<Long, List<PlotDao.Plot>> byChunk = new HashMap<>();
+		final List<PlotDao.Plot> huge = new ArrayList<>();
+		final List<PlotDao.Plot> all = new ArrayList<>();
+	}
+
+	public PlotIndex(List<PlotDao.Plot> plots) {
+		this.all = List.copyOf(plots);
+		for (PlotDao.Plot plot : plots) {
+			Dim dim = byDim.computeIfAbsent(plot.dim(), d -> new Dim());
+			dim.all.add(plot);
+			PlotBox b = plot.box();
+			int cx0 = b.minX() >> 4, cx1 = b.maxX() >> 4, cz0 = b.minZ() >> 4, cz1 = b.maxZ() >> 4;
+			long chunks = (long) (cx1 - cx0 + 1) * (cz1 - cz0 + 1);
+			if (chunks > MAX_BUCKETED_CHUNKS) {
+				dim.huge.add(plot);
+				continue;
+			}
+			for (int cx = cx0; cx <= cx1; cx++) {
+				for (int cz = cz0; cz <= cz1; cz++) {
+					dim.byChunk.computeIfAbsent(chunkKey(cx, cz), k -> new ArrayList<>(2)).add(plot);
+				}
+			}
+		}
+	}
+
+	private static long chunkKey(int cx, int cz) {
+		return ((long) cx << 32) | (cz & 0xFFFFFFFFL);
+	}
+
+	public List<PlotDao.Plot> all() {
+		return all;
+	}
+
+	public List<PlotDao.Plot> inDim(String dim) {
+		Dim d = byDim.get(dim);
+		return d != null ? d.all : List.of();
+	}
+
+	/** The plot covering this block, or null. Plots never overlap, so at most one. */
+	public PlotDao.Plot at(String dim, int x, int y, int z) {
+		Dim d = byDim.get(dim);
+		if (d == null) return null;
+		List<PlotDao.Plot> bucket = d.byChunk.get(chunkKey(x >> 4, z >> 4));
+		if (bucket != null) {
+			for (PlotDao.Plot p : bucket) {
+				if (p.box().contains(x, y, z)) return p;
+			}
+		}
+		for (PlotDao.Plot p : d.huge) {
+			if (p.box().contains(x, y, z)) return p;
+		}
+		return null;
+	}
+
+	public PlotDao.Plot at(String dim, BlockPos pos) {
+		return at(dim, pos.getX(), pos.getY(), pos.getZ());
+	}
+
+	public PlotDao.Plot byKey(String key) {
+		for (PlotDao.Plot p : all) {
+			if (p.key().equals(key)) return p;
+		}
+		return null;
+	}
+
+	/** Plots in this dimension whose box meets the given one, except `ignoreKey`. */
+	public List<PlotDao.Plot> overlapping(String dim, PlotBox box, String ignoreKey) {
+		List<PlotDao.Plot> hits = new ArrayList<>();
+		for (PlotDao.Plot p : inDim(dim)) {
+			if (p.key().equals(ignoreKey)) continue;
+			if (p.box().intersects(box)) hits.add(p);
+		}
+		return hits;
+	}
+}
