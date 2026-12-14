@@ -4,12 +4,14 @@ import net.minecraft.core.BlockPos;
 import net.vulpinegames.walletplots.world.PlotBox;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Per-player tool state that only lives while they are online: the wand
- * selection and which border views they turned on. Nothing here is saved.
+ * selection, which border views they turned on, and admin bypass. Nothing
+ * here is saved - bypass in particular ends when the admin logs out.
  */
 public final class Selections {
 	private Selections() {}
@@ -39,6 +41,7 @@ public final class Selections {
 
 	private static final Map<UUID, Selection> SELECTIONS = new ConcurrentHashMap<>();
 	private static final Map<UUID, Border> BORDERS = new ConcurrentHashMap<>();
+	private static final Set<UUID> BYPASS = ConcurrentHashMap.newKeySet();
 
 	public static Selection get(UUID player) {
 		return SELECTIONS.get(player);
@@ -82,13 +85,25 @@ public final class Selections {
 		else BORDERS.put(player, border);
 	}
 
+	/** An admin building in plots that are not theirs; checked with their op level too. */
+	public static boolean bypass(UUID player) {
+		return BYPASS.contains(player);
+	}
+
+	public static void setBypass(UUID player, boolean on) {
+		if (on) BYPASS.add(player);
+		else BYPASS.remove(player);
+	}
+
 	public static void forget(UUID player) {
 		SELECTIONS.remove(player);
 		BORDERS.remove(player);
+		BYPASS.remove(player);
 	}
 
 	public static void clearAll() {
 		SELECTIONS.clear();
 		BORDERS.clear();
+		BYPASS.clear();
 	}
 }

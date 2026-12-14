@@ -10,7 +10,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Plot persistence, race guards included. Every write that changes where a
@@ -168,7 +172,9 @@ public final class PlotDao {
 			     "UPDATE wallet_plots SET owner_uuid = ? WHERE plot_key = ? AND owner_uuid IS NULL")) {
 			stmt.setString(1, uuid);
 			stmt.setString(2, plotKey);
-			return stmt.executeUpdate() > 0;
+			if (stmt.executeUpdate() == 0) return false;
+			clearTrust(conn, plotKey);
+			return true;
 		} catch (SQLException e) {
 			WalletPlots.LOGGER.error("[WalletPlots] takePlot error: {}", e.toString());
 			return false;
@@ -207,7 +213,9 @@ public final class PlotDao {
 			stmt.setString(2, plotKey);
 			stmt.setString(3, sellerUuid);
 			stmt.setInt(4, price);
-			return stmt.executeUpdate() > 0;
+			if (stmt.executeUpdate() == 0) return false;
+			clearTrust(conn, plotKey);
+			return true;
 		} catch (SQLException e) {
 			WalletPlots.LOGGER.error("[WalletPlots] transferPlot error: {}", e.toString());
 			return false;
@@ -234,10 +242,71 @@ public final class PlotDao {
 		     PreparedStatement stmt = conn.prepareStatement(
 			     "UPDATE wallet_plots SET owner_uuid = NULL, sale_price = NULL WHERE plot_key = ?")) {
 			stmt.setString(1, plotKey);
-			return stmt.executeUpdate() > 0;
+			if (stmt.executeUpdate() == 0) return false;
+			clearTrust(conn, plotKey);
+			return true;
 		} catch (SQLException e) {
 			WalletPlots.LOGGER.error("[WalletPlots] releasePlot error: {}", e.toString());
 			return false;
+		}
+	}
+
+	// ------------------------------------------------------------ trust
+	// A plot's trust list belongs to its current owner: every ownership change
+	// above (take, transfer, release) clears it, so a buyer never inherits the
+	// seller's builders.
+
+	/** False only on a database error; trusting someone twice is fine. */
+	public boolean addTrust(String plotKey, String uuid) {
+		String sql = WalletApi.isMysql()
+			? "INSERT IGNORE INTO wallet_plot_trust (plot_key, uuid) VALUES (?, ?)"
+			: "INSERT OR IGNORE INTO wallet_plot_trust (plot_key, uuid) VALUES (?, ?)";
+		try (Connection conn = WalletApi.connection();
+		     PreparedStatement stmt = conn.prepareStatement(sql)) {
+			stmt.setString(1, plotKey);
+			stmt.setString(2, uuid);
+			stmt.executeUpdate();
+			return true;
+		} catch (SQLException e) {
+			WalletPlots.LOGGER.error("[WalletPlots] addTrust error: {}", e.toString());
+			return false;
+		}
+	}
+
+	/** True if they were trusted. */
+	public boolean removeTrust(String plotKey, String uuid) {
+		try (Connection conn = WalletApi.connection();
+		     PreparedStatement stmt = conn.prepareStatement(
+			     "DELETE FROM wallet_plot_trust WHERE plot_key = ? AND uuid = ?")) {
+			stmt.setString(1, plotKey);
+			stmt.setString(2, uuid);
+			return stmt.executeUpdate() > 0;
+		} catch (SQLException e) {
+			WalletPlots.LOGGER.error("[WalletPlots] removeTrust error: {}", e.toString());
+			return false;
+		}
+	}
+
+	private static void clearTrust(Connection conn, String plotKey) throws SQLException {
+		try (PreparedStatement stmt = conn.prepareStatement("DELETE FROM wallet_plot_trust WHERE plot_key = ?")) {
+			stmt.setString(1, plotKey);
+			stmt.executeUpdate();
+		}
+	}
+
+	/** plot_key -> trusted uuids, or null when the query fails (see loadAllPlots). */
+	public Map<String, Set<String>> loadTrust() {
+		Map<String, Set<String>> trust = new HashMap<>();
+		try (Connection conn = WalletApi.connection();
+		     PreparedStatement stmt = conn.prepareStatement("SELECT plot_key, uuid FROM wallet_plot_trust");
+		     ResultSet rs = stmt.executeQuery()) {
+			while (rs.next()) {
+				trust.computeIfAbsent(rs.getString("plot_key"), k -> new HashSet<>()).add(rs.getString("uuid"));
+			}
+			return trust;
+		} catch (SQLException e) {
+			WalletPlots.LOGGER.error("[WalletPlots] loadTrust error: {}", e.toString());
+			return null;
 		}
 	}
 

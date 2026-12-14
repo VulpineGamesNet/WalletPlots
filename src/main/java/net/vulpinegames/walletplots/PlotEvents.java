@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.vulpinegames.walletplots.chat.Msg;
+import net.vulpinegames.walletplots.protect.PlotGuard;
 import net.vulpinegames.walletplots.render.BorderRenderer;
 import net.vulpinegames.walletplots.select.Selections;
 import net.vulpinegames.walletplots.select.Wand;
@@ -42,11 +43,20 @@ public final class PlotEvents {
 		player.sendSystemMessage(msg);
 	}
 
+	private static int bootstrapTicks;
+
 	public static void onServerTick(MinecraftServer server) {
+		// Protection needs the index loaded, and Wallet may come up after us:
+		// keep trying every 5 seconds rather than waiting for a plot command.
+		if (!WalletPlots.isReady() && ++bootstrapTicks >= 100) {
+			bootstrapTicks = 0;
+			WalletPlots.ensureReady();
+		}
 		BorderRenderer.onServerTick(server);
 	}
 
 	public static void onPlayerLogout(ServerPlayer player) {
 		Selections.forget(player.getUUID());
+		PlotGuard.forget(player.getUUID());
 	}
 }

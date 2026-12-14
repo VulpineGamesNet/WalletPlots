@@ -29,11 +29,39 @@ bar shows the size - in red if it overlaps a plot.
 | `setowner <player>`, `reclaim`, `remove` | Hand out, take back, delete it |
 | `info`, `list` | Details of the plot you stand in / every plot |
 | `border [on\|off]` | Outline every plot nearby |
+| `bypass [on\|off]` | Build in plots that are not yours (until you log out) |
+| `reload` | Re-read `config/walletplots.json` and the plots |
 
 Players use `/wallet plot` (price/owner of the plot they stand in), `buy`,
-`sell <price>`, `unsell`, `list`, and `border [on|off]` to outline their own
+`sell <price>`, `unsell`, `list`, `trust <player>` / `untrust <player>` /
+`trusted` to let friends build, and `border [on|off]` to outline their own
 plots. Border colours: green free, yellow for sale by its owner, blue owned,
 aqua yours, white the wand selection (red when it overlaps).
+
+## Protection
+
+WalletPlots protects plots itself - no claim mod needed. Inside a plot, only
+the owner, players they trust, and ops who turned on `bypass` may break or
+place blocks, empty or fill buckets, use blocks (chests, doors, levers...),
+hurt or use animals, villagers, armour stands and item frames, or trample
+farmland. Ops do NOT bypass by default.
+
+Plots are shops for everyone else: they may still right-click **waxed** signs
+(Wallet shop signs are waxed; an unwaxed sign would open its text editor),
+fight hostile mobs, and ride elevators (Elevator Mod teleports without using a
+block). `config/walletplots.json` can open up more:
+
+```json
+{
+  "allowedBlocks": ["minecraft:lever", "create:*", "#minecraft:buttons"],
+  "allowedEntities": ["minecraft:villager"]
+}
+```
+
+A machine player (Create deployer, turtle - any player not on the online list)
+may only act inside the plot it stands in, so owners can automate their own
+plot but not reach into a neighbour's. A plot's trust list is cleared whenever
+it changes owner.
 
 ## Integration
 
